@@ -1,119 +1,89 @@
-<div align="center">
+# Antigravity App 2.42.0 for Android
 
-  <p>
-    <b>English</b> &nbsp;&bull;&nbsp; <a href="README.ru.md">Русский</a>
-  </p>
+> **Development status:** this repository is an active migration of the previous Android host to **Antigravity App 2.42.0**. It is **not yet a complete or full-parity release**. Track implementation evidence in [`docs/FEATURE_MATRIX.md`](docs/FEATURE_MATRIX.md).
 
-  <br/>
+## Goal
 
-  <img src="docs/assets/logo.png" alt="Antigravity" width="88" height="88" style="border-radius: 20px;" />
+Run the official Antigravity App 2.42.0 backend and UI on Android ARM64, with Android-native replacements for Electron/desktop integrations and **all APK builds, signing, tests, and releases performed exclusively through GitHub Actions**.
 
-  # Antigravity for Android
+The project preserves original Google authentication, account eligibility, enterprise policy, and plugin review behavior. **No region or authentication bypass edition is produced.**
 
-> [!WARNING]
-> **Проект временно приостановлен на несколько месяцев из-за занятости разработчика.**  
-> *(Project is temporarily on hold for several months due to developer workload).*
+## Upstream baseline
 
-**Autonomous AI development environment running natively on Android & ARM64.**
+- Official artifact: Antigravity App **2.42.0**, build `6194469217894400`.
+- Source: official Google Linux ARM64 `Antigravity.tar.gz`.
+- Archive SHA-256: `0c1208bbbdaec55b5df080f0964d0ad9175d13e3d70def82fe4858d549d89175`.
+- Full component hashes and compatibility findings: [`docs/UPSTREAM.md`](docs/UPSTREAM.md).
 
-  [![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://android.com)
-  [![Arch](https://img.shields.io/badge/ARM64-v8.0--A%2B-blue?style=flat-square)](https://arm.com)
-  [![Release](https://img.shields.io/badge/Version-2.4.1-blueviolet?style=flat-square)](https://github.com/werdio325-png/antigravity-android/releases)
-  [![License](https://img.shields.io/badge/License-Apache_2.0-orange?style=flat-square)](LICENSE)
+The Actions pipeline downloads and verifies the upstream artifact instead of committing it to Git.
 
-  <br/>
+## Current implementation tracks
 
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero_dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero_light.png">
-    <img alt="Antigravity Interface" src="docs/assets/hero_dark.png" width="100%" style="border-radius: 12px; border: 1px solid rgba(128,128,128,0.2);" />
-  </picture>
+1. **M0 — foundation:** upstream lock/provenance, safe artifact preparation, host-test CI, private-secret signing, and feature tracking.
+2. **M1 — authenticated core boot:** dynamic loopback HTTP, environment/stdin secrets, `/auth/mint`, upstream core-served UI, secure gateway, and Android emulator verification.
+3. **M2 — core workflows:** conversations, projects, files, review/diff, Git, terminal, settings, and automations.
+4. **M3 — advanced parity:** plugins/MCP, built-in browser, voice, remote control/SSH, enterprise controls, and consent-gated Android computer use.
+5. **M4 — release:** signed standard APK, checksums, provenance/SBOM, feature evidence, and honest remaining limitations.
 
-</div>
+See the [feature matrix](docs/FEATURE_MATRIX.md) before installing any development artifact.
 
----
+## GitHub Actions
 
-### Overview
+### Automatic tests
 
-**Antigravity for Android** brings autonomous agentic coding directly to mobile hardware.
+`.github/workflows/test.yml` runs host-safe tests on branches, pull requests, reusable workflow calls, and manual dispatch. It never starts the proprietary Android core or installs an APK.
 
-No PRoot, chroot, or virtualization overhead. Antigravity runs **bare-metal inside native Android userspace (Bionic)**, unleashing the full read/write speed of UFS storage and physical CPU cores. Driven by Gemini models, the agent inspects repositories, authors code across multiple files, compiles binaries, and runs tests completely on-device.
+### Build and tagged release
 
----
+`.github/workflows/build.yml` runs on manual dispatch and `v*` tags. It:
 
-### Highlights in v2.4
+1. Runs the required host-test workflow.
+2. Downloads and verifies the locked official upstream archive.
+3. Selects the verified core archive for the Android runtime.
+4. Refuses packaging if version/checksum declarations still identify a legacy runtime.
+5. Builds and signs the standard APK with a private release identity.
+6. Publishes the APK, SHA-256 checksums, and upstream provenance through Actions.
 
-* **Modular Core:** Clean separation into 6 standalone subsystems (`modules/*`) with independent test suites.
-* **Native Splash:** Canvas-based dot animation saving ~40 MB RAM with instant startup.
-* **Desktop Mode:** Instant toggle in Appearance settings for tablets, external keyboards, and Samsung DeX.
-* **Universal ARMv8.0-A Support:** Built-in transparent atomic & SIMD emulation (`liblse_compat.so`) for older CPUs.
-* **Background Micro-Daemon:** Ultra-lightweight `agy-daemon` (<10 MB RAM) with cron scheduler, file watcher, and AI task queue.
+### Required signing secrets
 
----
+Configure these repository Actions secrets before running a release build:
 
-### Key Features
+| Secret | Purpose |
+|---|---|
+| `AGY_RELEASE_KEYSTORE_BASE64` | Base64-encoded private release keystore |
+| `AGY_RELEASE_KEY_ALIAS` | Private key alias |
+| `AGY_RELEASE_KEY_PASS` | Private key password |
+| `AGY_RELEASE_STORE_PASS` | Keystore password |
 
-* **Autonomous Agent:** Plans tasks, edits code across project trees, executes shell tools, and fixes build errors.
-* **Elevated Control (Shizuku):** Direct ADB-level operations (`uid=2000`) without root for package installs and system diagnostics.
-* **Built-in `pkg` Manager:** Fast package manager installing development runtimes (`git`, `python`, `node`, `clang`) from Termux repos.
-* **Adaptive Viewports:** Seamless touch-first mobile UI with optional desktop layout.
-* **In-Place Upgrades:** Consistent keystore guarantees updating APKs without losing sessions or workspace data.
+The old embedded debug keystore has been removed and is never a release fallback. Do not put signing credentials in source, issues, pull requests, or chat.
 
----
-
-### Quick Start
-
-1. **Download APK** from [Releases](https://github.com/werdio325-png/antigravity-android/releases):
-   * `antigravity.apk` — standard release (original Google account checks).
-   * `antigravity-region-bypass.apk` — release with account eligibility check bypass.
-2. **Grant Storage Permission** (`All Files Access`). *(Optional: enable Shizuku for ADB access)*.
-3. **Install Runtimes** via terminal or agent:
-   ```bash
-   pkg update && pkg install git python nodejs
-   ```
-
----
-
-### Building & Testing
-
-```bash
-# Build standard release APK (dist/antigravity.apk):
-bash build.sh
-
-# Build release APK with region bypass (dist/antigravity-region-bypass.apk):
-bash build.sh --region-bypass
-
-# Run all test suites:
-bash test_all_modules.sh
-```
-
----
-
-### Repository Structure
+## Repository map
 
 ```text
-antigravity/
-├── config/             # App constants, environment paths, and AI rules
-├── modules/            # Decoupled core modules (v2.4+)
-│   ├── core/           # Binary unpacking, glibc loader, shims, SHA-256 manifest
-│   ├── patches/        # Binary patch engine (syscall emulation, resolv, SIGILL)
-│   ├── io/             # High-performance I/O Bus: event broker, FIFO pipes, sockets
-│   ├── env/            # Path resolver, diagnostics, Flight Recorder logs, CLI
-│   ├── builder/        # Gradle-free APK builder (javac, D8, aapt, zipalign, apksigner)
-│   └── runner/         # Standalone runtime preparation, port probe, E2E tests
-├── app/                # Android host app (native splash, WebView, system bridges)
-├── web/                # Local web frontend, desktop mode toggle, themes
-├── env/                # Bionic userspace, Termux overlay, pkg manager, liblse_compat
-├── docs/assets/        # Screenshots, banners, and diagrams
-├── build.sh            # Root APK build script
-└── test_all_modules.sh # Test suite for all 6 modules
+app/                    Android Java host and WebView lifecycle
+config/                 App versions and locked upstream provenance
+modules/upstream/       Hash-verifying upstream preparation and release guard
+modules/core/           Runtime extraction, validation, and manifests
+modules/patches/        Compatibility-only binary patch engines
+modules/runner/         Runtime preparation and process lifecycle
+modules/io/             Event bus and stream interception
+modules/env/            Environment, diagnostics, and gateway client
+modules/builder/        Gradle-free APK build pipeline
+env/                    Bionic userspace, package manager, and daemon
+web/                    Legacy host integration assets (M1 revalidation required)
+docs/                   Upstream provenance and parity tracker
+.github/workflows/      Actions-only test/build/release automation
 ```
 
-> [!TIP]
-> Each module in `modules/`, `app/`, `web/`, and `env/` includes its own dedicated `README.md` with in-depth technical documentation.
+## Security requirements
 
----
+- Authenticate every local system-gateway request; loopback alone is not an authorization boundary.
+- Do not expose admin CSRF or host tokens through process arguments or logs.
+- Use the 2.42.0 single-use `/auth/mint` UI bootstrap flow.
+- Preserve upstream authentication, enterprise, plugin-review, and browser-safety policies.
+- Never sign releases with a repository-contained or otherwise public private key.
+- Do not mark features complete without Android execution evidence.
 
-<div align="center">
-  <sub>Licensed under the <a href="LICENSE">Apache 2.0 License</a></sub>
-</div>
+## Origin
+
+The initial Android host was imported from [`werdio325-png/antigravity-android`](https://github.com/werdio325-png/antigravity-android). The target upstream is the official Antigravity App 2.42.0 Linux ARM64 release. See [`LICENSE`](LICENSE) and [`docs/UPSTREAM.md`](docs/UPSTREAM.md) for licensing/provenance notes.

@@ -2,6 +2,7 @@
 build/
 dist/
 cache/
+*.keystore
 *.apk
 *.dex
 *.class
