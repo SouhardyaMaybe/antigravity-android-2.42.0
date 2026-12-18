@@ -1,0 +1,43 @@
+name: Core Compatibility Analysis
+
+on:
+  push:
+    branches:
+      - 'feature/m1-*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze 2.42.0 compatibility patches
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Download and verify locked upstream
+        run: python3 modules/upstream/prepare_upstream.py --out build/upstream
+
+      - name: Analyze compatibility patches without modifying core
+        run: |
+          python3 modules/patches/pipeline.py \
+            build/upstream/language_server \
+            --dry-run \
+            --skip-gates \
+            --allow-missing \
+            --manifest build/compat-analysis.json
+
+      - name: Upload compatibility report
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-2.42.0-compat-analysis
+          path: build/compat-analysis.json
+          if-no-files-found: error
+          retention-days: 7
