@@ -46,7 +46,7 @@ jobs:
       - name: Install Android build tools
         run: |
           apt-get update
-          apt-get install -y aapt zipalign apksigner file zip unzip gzip curl
+          apt-get install -y adb aapt zipalign apksigner file zip unzip gzip curl
 
       - name: Cache verified upstream
         uses: actions/cache@v4
@@ -83,4 +83,6 @@ jobs:
           apksigner verify --verbose dist/antigravity-emulator.apk
 
       - name: Verify on native Android ARM64
+        env:
+          AGY_ADB_SERIAL: ${{ vars.AGY_ADB_SERIAL }}
         run: bash tools/ci_device_tests.sh

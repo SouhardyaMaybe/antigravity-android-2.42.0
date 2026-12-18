@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Native Android-device checks for the self-hosted android-arm64 runner.
+# Real Android ARM64 checks through an authorized ADB shell on the self-hosted runner.
 set -euo pipefail
 
 PKG="com.agy.dev"
 APK="dist/antigravity-emulator.apk"
+SERIAL="${AGY_ADB_SERIAL:-}"
 STATUS="/data/user/0/$PKG/files/logs/bootstrap.status"
 CORE_LOG="/data/user/0/$PKG/files/logs/core.log"
 WORK="${RUNNER_TEMP:-/tmp}/agy-device"
@@ -14,19 +15,23 @@ fail() {
     return 1
 }
 
+device() {
+    adb -s "$SERIAL" shell "$@"
+}
+
 dump_diagnostics() {
     echo "[device] bootstrap.status:"
-    run-as "$PKG" cat "$STATUS" 2>/dev/null || true
+    device run-as "$PKG" cat "$STATUS" 2>/dev/null || true
     echo "[device] core.log tail:"
-    run-as "$PKG" tail -n 120 "$CORE_LOG" 2>/dev/null || true
+    device run-as "$PKG" tail -n 120 "$CORE_LOG" 2>/dev/null || true
     echo "[device] relevant logcat tail:"
-    logcat -d -t 250 | grep -E 'CoreServer|CoreProcess|CorePort|CoreBootstrap|WebViewHost|AndroidRuntime|SystemGateway' | tail -n 100 || true
+    adb -s "$SERIAL" logcat -d -t 250 | grep -E 'CoreServer|CoreProcess|CorePort|CoreBootstrap|WebViewHost|AndroidRuntime|SystemGateway' | tail -n 100 || true
 }
 
 wait_phase() {
     local wanted="$1" attempts="$2" status=""
     for ((i = 0; i < attempts; i++)); do
-        status="$(run-as "$PKG" cat "$STATUS" 2>/dev/null || true)"
+        status="$(device run-as "$PKG" cat "$STATUS" 2>/dev/null || true)"
         if printf '%s' "$status" | grep -Fq "\"phase\":\"$wanted\""; then
             printf '[device] reached %s\n' "$wanted"
             return 0
@@ -38,26 +43,34 @@ wait_phase() {
     return 1
 }
 
+[ -n "$SERIAL" ] || fail "AGY_ADB_SERIAL is not configured"
 [ -f "$APK" ] || fail "missing $APK"
-input keyevent 82 >/dev/null 2>&1 || true
-pm install -r -t "$APK"
-pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE >/dev/null 2>&1 || true
-pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE >/dev/null 2>&1 || true
-pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
-pm grant "$PKG" android.permission.CAMERA >/dev/null 2>&1 || true
-appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow
-am force-stop "$PKG"
-am start -W -n "$PKG/com.agy.ui.launcher.LauncherDarkActivity"
+adb connect "$SERIAL"
+adb -s "$SERIAL" wait-for-device
+[ "$(adb -s "$SERIAL" get-state)" = "device" ] || fail "ADB device is not online"
+device input keyevent 82 >/dev/null 2>&1 || true
+
+# CI uses a new ephemeral signing key each run. Remove only the disposable debug
+# package so a previous run's certificate cannot block this clean installation.
+adb -s "$SERIAL" uninstall "$PKG" >/dev/null 2>&1 || true
+adb -s "$SERIAL" install -t "$APK"
+device pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE >/dev/null 2>&1 || true
+device pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE >/dev/null 2>&1 || true
+device pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+device pm grant "$PKG" android.permission.CAMERA >/dev/null 2>&1 || true
+device appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow
+device am force-stop "$PKG"
+device am start -W -n "$PKG/com.agy.ui.launcher.LauncherDarkActivity"
 
 wait_phase ready 120
-if run-as "$PKG" grep -E 'FATAL ERROR|core start failed|runtime integrity check failed' "$CORE_LOG" 2>/dev/null; then
+if device "run-as $PKG grep -E 'FATAL ERROR|core start failed|runtime integrity check failed' $CORE_LOG" 2>/dev/null; then
     dump_diagnostics
     fail "core log contains a fatal startup error"
 fi
 wait_phase ui_loaded 60
 
-GATEWAY_PORT="$(run-as "$PKG" cat "/data/user/0/$PKG/files/logs/gateway.port" | tr -d '\r\n')"
-GATEWAY_TOKEN="$(run-as "$PKG" cat "/data/user/0/$PKG/files/logs/gateway.token" | tr -d '\r\n')"
+GATEWAY_PORT="$(device run-as "$PKG" cat "/data/user/0/$PKG/files/logs/gateway.port" | tr -d '\r\n')"
+GATEWAY_TOKEN="$(device run-as "$PKG" cat "/data/user/0/$PKG/files/logs/gateway.token" | tr -d '\r\n')"
 [ -n "$GATEWAY_PORT" ] || fail "gateway port is empty"
 [ -n "$GATEWAY_TOKEN" ] || fail "gateway token is empty"
 BASE="http://127.0.0.1:$GATEWAY_PORT/gateway"
