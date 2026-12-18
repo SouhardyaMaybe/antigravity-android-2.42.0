@@ -2,6 +2,7 @@
 """Non-destructive per-module compatibility analysis for CI diagnostics."""
 from __future__ import annotations
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -53,13 +54,47 @@ def fchmodat_diagnostics(data: bytearray) -> list[dict]:
     return results
 
 
+def apply_candidate(original: bytearray) -> dict:
+    data = bytearray(original)
+    results = []
+    overall_ok = True
+    for module in pipeline.ACTIVE_MODULES:
+        name = module.__name__
+        if name in ("cli_gate", "enterprise_auth"):
+            results.append({"name": name, "status": "skipped_standard_build"})
+            continue
+        ok, info = module.apply(data, dry_run=False, allow_missing=False)
+        results.append({"ok": ok, **info})
+        if not ok:
+            overall_ok = False
+            break
+    verification = []
+    if overall_ok:
+        for module in pipeline.ACTIVE_MODULES:
+            name = module.__name__
+            if name in ("cli_gate", "enterprise_auth"):
+                continue
+            ok, info = module.apply(data, verify=True, allow_missing=False)
+            verification.append({"ok": ok, **info})
+            if not ok:
+                overall_ok = False
+                break
+    return {
+        "ok": overall_ok,
+        "appliedInMemoryOnly": True,
+        "modules": results,
+        "verification": verification,
+        "finalSha256": pipeline.sha256_bytes(data),
+    }
+
+
 def main() -> int:
-    if len(sys.argv) != 3:
-        print("Usage: analyze_upstream.py <language_server> <report.json>", file=sys.stderr)
-        return 2
-    target = Path(sys.argv[1])
-    output = Path(sys.argv[2])
-    data = bytearray(target.read_bytes())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("target", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--apply", action="store_true", help="Also apply and verify patches in memory (never writes target)")
+    args = parser.parse_args()
+    data = bytearray(args.target.read_bytes())
     results = []
     for module in pipeline.ACTIVE_MODULES:
         name = module.__name__
@@ -72,17 +107,19 @@ def main() -> int:
         except Exception as exc:
             results.append({"name": name, "ok": False, "status": "exception", "error": repr(exc)})
     report = {
-        "target": str(target),
+        "target": str(args.target),
         "size": len(data),
         "sha256": pipeline.sha256_bytes(data),
         "dryRun": True,
         "modules": results,
         "fchmodatDiagnostics": fchmodat_diagnostics(data),
     }
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if args.apply:
+        report["candidate"] = apply_candidate(data)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2, sort_keys=True))
-    return 0
+    return 0 if report.get("candidate", {}).get("ok", True) else 1
 
 
 if __name__ == "__main__":

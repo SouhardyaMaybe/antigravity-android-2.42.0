@@ -1,13 +1,24 @@
 """
-crash_suppressor.py - Bypasses preinit CPU feature check and preinit atomic flag initialization for ARMv8.0-A CPUs.
+crash_suppressor.py - ARMv8.0 compatibility for the 2.42.0 Go/C++ fail-fast check.
+
+The upstream 2.42.0 binary checks AES/LSE/CRC/DotProd/FP16/RDM/RCPC/SHA2 in
+one function and raises SIGILL when a feature is absent. Replace only the BL
+that performs those checks with a branch to the function's normal epilogue.
+The separate liblse_compat SIGILL handler supplies supported instruction
+emulation, and the sigill_handler patch prevents Go from replacing it.
 """
 from typing import Tuple, Dict, Any, List, Union
 
-TARGET_CPU = bytes.fromhex("d3f800900a60905268de41f9e903282a3f010aeae1020054e8033836e8045036")
-REPLACEMENT_CPU = bytes.fromhex("190000141f2003d51f2003d51f2003d51f2003d51f2003d51f2003d51f2003d5")
+# First eight instructions of the 2.42.0 fail-fast function at 0xa95a4e4.
+TARGET_CPU = bytes.fromhex(
+    "fd7fbfa9f30b00f9fd030091545f2594d32f01900a609052688a44f9e903282a"
+)
+# At 0xa95a4f0, replace `bl 0xa9f2240` with `b 0xa95a558` (+0x68).
+REPLACEMENT_CPU = bytes.fromhex(
+    "fd7fbfa9f30b00f9fd0300911a000014d32f01900a609052688a44f9e903282a"
+)
+EXPECTED_COUNT = 1
 
-TARGET_ATOMIC = bytes.fromhex("88f500f008a13591290080520801e9f8480000b4c0035fd61f2003d5")
-REPLACEMENT_ATOMIC = bytes.fromhex("88f500f008a13591090140f92a008052490000b4c0035fd60a0100f9")
 
 def find_all(data: Union[bytes, bytearray, memoryview], pattern: bytes) -> List[int]:
     matches = []
@@ -20,46 +31,42 @@ def find_all(data: Union[bytes, bytearray, memoryview], pattern: bytes) -> List[
         pos += len(pattern)
     return matches
 
+
 def apply(data: bytearray, verify: bool = False, dry_run: bool = False, allow_missing: bool = False) -> Tuple[bool, Dict[str, Any]]:
     raw_cpu = find_all(data, TARGET_CPU)
     repl_cpu = find_all(data, REPLACEMENT_CPU)
-    raw_atomic = find_all(data, TARGET_ATOMIC)
-    repl_atomic = find_all(data, REPLACEMENT_ATOMIC)
 
     info = {
-        "name": "failfast_cpu_and_atomic",
+        "name": "failfast_cpu",
+        "expected": EXPECTED_COUNT,
         "cpu_raw": [hex(x) for x in raw_cpu],
         "cpu_patched": [hex(x) for x in repl_cpu],
-        "atomic_raw": [hex(x) for x in raw_atomic],
-        "atomic_patched": [hex(x) for x in repl_atomic]
     }
+    total = len(raw_cpu) + len(repl_cpu)
 
-    cpu_total = len(raw_cpu) + len(repl_cpu)
-    atomic_total = len(raw_atomic) + len(repl_atomic)
-
-    if (cpu_total == 0 or atomic_total == 0):
+    if total == 0:
         if allow_missing:
             info["status"] = "skipped_missing"
             return True, info
         info["status"] = "missing_signature"
         return False, info
+    if total != EXPECTED_COUNT:
+        info["status"] = f"unexpected_count_{total}"
+        return False, info
 
     if verify:
-        v_ok = (len(raw_cpu) == 0 and len(repl_cpu) == 1 and len(raw_atomic) == 0 and len(repl_atomic) == 1)
-        info["status"] = "verified" if v_ok else "unverified"
-        return v_ok, info
+        ok = len(raw_cpu) == 0 and len(repl_cpu) == EXPECTED_COUNT
+        info["status"] = "verified" if ok else "unverified"
+        return ok, info
 
-    if len(raw_cpu) == 0 and len(raw_atomic) == 0:
+    if len(raw_cpu) == 0:
         info["status"] = "already_patched"
         return True, info
 
     if not dry_run:
         for pos in raw_cpu:
             data[pos:pos + len(REPLACEMENT_CPU)] = REPLACEMENT_CPU
-        for pos in raw_atomic:
-            data[pos:pos + len(REPLACEMENT_ATOMIC)] = REPLACEMENT_ATOMIC
         info["status"] = "patched"
     else:
         info["status"] = "dry_run"
-
     return True, info

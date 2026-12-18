@@ -23,7 +23,9 @@ def patch_in_body(body: bytes) -> Tuple[str, int, int, int]:
     c_old = body.count(old_enc)
     c_new = body.count(new_enc)
 
-    if c_old == 1 and c_new == 0:
+    # Newer cores may already contain the legacy fchmodat syscall number in
+    # the same wrapper. Replace the unique fchmodat2 immediate independently.
+    if c_old == 1:
         return "patch", body.find(old_enc), c_old, c_new
     if c_old == 0 and c_new >= 1:
         return "already", body.find(new_enc), c_old, c_new
