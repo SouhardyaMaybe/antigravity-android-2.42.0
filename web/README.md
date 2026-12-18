@@ -1,5 +1,7 @@
 # Веб-интерфейс Antigravity: `web/`
 
+> **M1 migration note:** this directory describes the legacy v2.11.0 frontend. It is no longer staged into the APK. Antigravity App 2.42.0 serves its own UI through the authenticated dynamic HTTP `/auth/mint` flow. Any later mobile adaptations must be additive and must not replace or downgrade the upstream UI.
+
 > Одностраничное приложение (SPA на базе React), выполняемое в изолированном Android WebView и взаимодействующее с локальным Go/C++ ядром (`language_server`) через loopback HTTPS и нативный Java-мост (`AndroidBridge`).
 
 ---

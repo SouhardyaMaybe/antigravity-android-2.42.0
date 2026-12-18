@@ -10,7 +10,7 @@ config/app.env + AndroidManifest.xml
   -> 02_r_java.sh           aapt resource IDs
   -> 03_compile_java.sh     javac Java 8 classes via @java_sources.txt
   -> 04_dex.sh              D8/R8 classes.dex via @class_files.txt
-  -> 05_stage_assets.py     verified runtime, web, and Bionic assets
+  -> 05_stage_assets.py     verified runtime and Bionic assets; core serves its own UI
   -> 06_package.sh          aapt + streamed ZIP asset injection
   -> align.py               system zipalign or pure-Python fallback
   -> 08_sign.sh             private release identity from AGY_RELEASE_* secrets

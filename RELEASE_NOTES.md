@@ -18,6 +18,16 @@ This repository has not yet produced a full-parity 2.42.0 Android release.
 - Verified the official artifact in Actions run 50279615815 (380 hashed files); the run then stopped at the intended legacy-version guard before signing or packaging.
 - Merged through PR #1.
 
+### M1: authenticated 2.42.0 core boot (in progress)
+
+- Re-derived standard compatibility patches for the actual 2.42.0 binary and pinned the final patched-core SHA-256 `e8905b04775aa02504ea63897f69517e58ffcbe23baaa81a0a4b25ea95e592ef`.
+- Production preparation now verifies the official archive, uses `allow_missing=False`, and rejects any patched-core hash mismatch.
+- Replaced fixed HTTPS with dynamic loopback HTTP, environment-based admin CSRF, `/auth/mint` single-use bootstrap tokens, and the upstream core-served UI.
+- Removed the legacy frontend injection and obsolete certificate-pin path.
+- Added exact-Host + random Bearer-token gateway authentication, private `0600` connection metadata, correct `+2` fallback ports, and authenticated Python clients.
+- Android runtime verification now hashes the main core binary instead of skipping it.
+- Added token-free `bootstrap.status` milestones and a native Android ARM64 device smoke test for the self-hosted `android-arm64` runner.
+
 ### Required before a 2.42.0 release
 
 - Integrate and boot the actual 2.42.0 core using dynamic HTTP and `/auth/mint` authentication.

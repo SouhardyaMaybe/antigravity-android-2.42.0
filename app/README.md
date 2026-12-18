@@ -1,5 +1,7 @@
 # Архитектура Android-слоя Antigravity (`app/`)
 
+> **M1 migration note:** Antigravity App 2.42.0 uses dynamic HTTP on `127.0.0.1`, environment-based `ANTIGRAVITY_SERVER_CSRF_TOKEN`, single-use `/auth/mint` bootstrap tokens, and the core-served upstream UI. The former fixed HTTPS port, certificate pin, `AppHtmlInjector`, and legacy packaged frontend were removed. `SystemGatewayServer` now requires exact Host plus a random Bearer token on every route, including status and logs; connection metadata is private and mode `0600`.
+
 Модуль `app/` представляет собой нативный Android-хост (Native Host Shell) для среды **Antigravity v2.4+ (Android ARM64, Bionic + Glibc userspace, targetSdk 28 / minSdk 24)**. 
 
 Хост отвечает за запуск и супервизию Go-ядра `language_server`, предоставление защищенного UI-контейнера на базе Chromium WebView, локальный HTTP-шлюз системных функций (System Gateway Server) и интеграцию с платформой Android (уведомления, энергосбережение, буфер обмена, хранилище, Shizuku/rish).

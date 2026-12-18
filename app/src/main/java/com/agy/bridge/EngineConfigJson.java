@@ -2,6 +2,7 @@ package com.agy.bridge;
 
 import android.content.Context;
 
+import com.agy.core.CoreRuntimeState;
 import com.agy.runtime.RuntimeConfig;
 import com.agy.runtime.RuntimeManager;
 import com.agy.shell.ShizukuBridge;
@@ -36,7 +37,7 @@ public final class EngineConfigJson {
             o.put("coreVersion", RuntimeConfig.CORE_VERSION);
             o.put("releaseChannel", RuntimeConfig.DEBUG ? "dev" : "stable");
             o.put("devMode", RuntimeConfig.DEBUG);
-            o.put("enginePort", runtime.getHttpPort());
+            o.put("enginePort", CoreRuntimeState.httpPort);
             o.put("engineBaseUrl", engine.getBaseUrl());
             o.put("filesDir", appContext.getFilesDir().getAbsolutePath());
             o.put("runtimeDir", runtime.getRuntimeDir().getAbsolutePath());

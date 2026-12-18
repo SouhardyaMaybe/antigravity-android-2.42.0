@@ -209,13 +209,14 @@ def record_crash_snapshot(error_msg: str, dump_path: str, extra_context: Dict[st
 Обеспечивает межпроцессную связь между Python-скриптами, фоновыми задачами и системными службами Android OS через `CoreServerService` (Android System Gateway).
 
 ### 7.1. IPC-клиент (`bridge/client.py`)
+- `resolve_gateway_token() -> str`: читает `AGY_GATEWAY_TOKEN` или приватный `logs/gateway.token`; `request_headers()` добавляет `Authorization: Bearer <token>` ко всем командам. Gateway также требует точный `Host: 127.0.0.1:<port>`; запросы без токена получают 401, с чужим Host — 403.
 - `resolve_gateway_url() -> str`:
   1. Проверяет переменную окружения `AGY_GATEWAY_URL`.
   2. Ищет файл динамического порта `gateway.port` в `$HOME/logs/gateway.port`, `app_root/logs/gateway.port` и стандартных директориях `com.agy.dev` / `com.agy`.
   3. При отсутствии файла выбирает порт по умолчанию: `45161` для `DEV_MODE=1` / `com.agy.dev`, либо `45160` для production.
 - `send_command(command: str, payload: dict = None, gateway_url: str = None) -> dict`:
   - Отправляет HTTP POST запрос с JSON-конвертом `{command, payload}` на эндпоинт `/gateway`.
-  - Автоматический failover: при недоступности основного порта выполняет попытку переподключения на альтернативный порт (`45160` <-> `45161`).
+  - Автоматический failover: при недоступности основного порта выполняет попытку переподключения на альтернативный порт (порт `+2` (`45160` <-> `45162`, `45161` <-> `45163`) с тем же Bearer token).
   - Возвращает `{ok: False, fallback: True, error: ...}` при невозможности связаться со шлюзом без генерации необработанных исключений.
 
 ### 7.2. Типизированный фасад команд (`bridge/commands.py`)

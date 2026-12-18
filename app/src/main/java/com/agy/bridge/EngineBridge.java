@@ -18,7 +18,7 @@ public final class EngineBridge {
     }
 
     public int getPort() {
-        return runtime.getHttpPort();
+        return CoreRuntimeState.httpPort > 0 ? CoreRuntimeState.httpPort : runtime.getHttpPort();
     }
 
     public String getBaseUrl() {

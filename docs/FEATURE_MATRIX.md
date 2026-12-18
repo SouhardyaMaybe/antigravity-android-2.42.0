@@ -16,7 +16,7 @@ No feature becomes VERIFIED solely because upstream code or strings are present.
 |---|---|---|
 | Reproducible upstream lock and provenance | VERIFIED | `config/upstream-2.42.0.json`, hash-verifying `modules/upstream/prepare_upstream.py`, synthetic archive tests; official artifact produced 380 hashed files in Actions. |
 | GitHub Actions-only build and private signing | IN PROGRESS | `.github/workflows/test.yml` and `build.yml`; private keystore secrets required; legacy version guard blocks premature release. |
-| Core agent, conversations, projects, models, plans/quota | NOT STARTED | M1: upstream 2.42.0 core with dynamic HTTP and authenticated `/auth/mint` bootstrap; emulator RPC/UI smoke tests. |
+| Core agent, conversations, projects, models, plans/quota | IN PROGRESS | M1: upstream 2.42.0 core with dynamic HTTP and authenticated `/auth/mint` bootstrap; host suite is green, Android emulator launch evidence pending. |
 | Files, workspaces, review/diff, Git, terminal | NOT STARTED | M2: SAF project paths, Bionic PTY, create/edit/diff/review, Git stage/commit and interactive/split terminal tests. |
 | Settings, themes, sectioned settings, touch/image zoom | NOT STARTED | Serve the upstream 2.42.0 UI with additive mobile adaptations only; verify every new settings section and touch/DeX layouts. |
 | Automations, sidecars, subagents, swarm | NOT STARTED | `--enable_sidecars`, foreground lifecycle and notifications; schedule, parallel, stop/resume/restart tests. |

@@ -1,4 +1,4 @@
-name: Android Emulator
+name: Android Device (ARM64)
 
 on:
   push:
@@ -9,15 +9,19 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-arm64-device
+  cancel-in-progress: false
+
 jobs:
   test:
     name: Required host tests
     uses: ./.github/workflows/test.yml
 
-  emulator:
-    name: Build and launch 2.42.0 on Android
+  device:
+    name: Build and verify on Android ARM64
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, android-arm64]
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -68,7 +72,7 @@ jobs:
             -dname "CN=CI,O=Antigravity Android,C=US"
           chmod 600 "$RUNNER_TEMP/emulator.keystore"
 
-      - name: Build emulator APK entirely in Actions
+      - name: Build debug APK entirely in Actions
         env:
           AGY_RELEASE_KEYSTORE: ${{ runner.temp }}/emulator.keystore
           AGY_RELEASE_KEY_ALIAS: ci
@@ -78,13 +82,5 @@ jobs:
           bash build.sh --emulator
           apksigner verify --verbose dist/antigravity-emulator.apk
 
-      - name: Run Android 14 ARM64 emulator tests
-        uses: ReactiveCircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: default
-          arch: arm64-v8a
-          profile: pixel_6
-          disable-animations: true
-          emulator-options: -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096
-          script: bash tools/ci_emulator_tests.sh
+      - name: Verify on native Android ARM64
+        run: bash tools/ci_device_tests.sh
