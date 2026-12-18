@@ -207,6 +207,8 @@ public class MainActivity extends Activity
     @Override
     public void onPageFinished(String url) {
         Log.i(TAG, "onPageFinished " + SensitiveDataRedactor.safeUrl(url));
+        com.agy.core.BootstrapTracker.write(this, "ui_loaded",
+                com.agy.core.CoreRuntimeState.httpPort, "page_finished");
     }
 
     /** Idempotent; called by AndroidBridge.onUiReady() on the main thread. */
