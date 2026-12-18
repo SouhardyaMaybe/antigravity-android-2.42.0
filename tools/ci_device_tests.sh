@@ -50,9 +50,9 @@ dump_loader_diagnostics() {
 
 dump_diagnostics() {
     echo "[device] bootstrap.status:"
-    device run-as "$PKG" cat "$STATUS" 2>/dev/null || true
+    device run-as "$PKG" cat "$STATUS" 2>&1 || true
     echo "[device] core.log tail:"
-    device run-as "$PKG" tail -n 120 "$CORE_LOG" 2>/dev/null || true
+    device run-as "$PKG" tail -n 120 "$CORE_LOG" 2>&1 || true
     if device "run-as $PKG grep -q 'core process exited before it became ready' $CORE_LOG" 2>/dev/null; then
         dump_loader_diagnostics
     fi
@@ -63,10 +63,20 @@ dump_diagnostics() {
 wait_phase() {
     local wanted="$1" attempts="$2" status=""
     for ((i = 0; i < attempts; i++)); do
+        if ! device pm path "$PKG" >/dev/null 2>&1; then
+            echo "[device] $PKG is not installed or ADB is unavailable" >&2
+            dump_diagnostics
+            return 1
+        fi
         status="$(device run-as "$PKG" cat "$STATUS" 2>/dev/null || true)"
         if printf '%s' "$status" | grep -Fq "\"phase\":\"$wanted\""; then
             printf '[device] reached %s\n' "$wanted"
             return 0
+        fi
+        if printf '%s' "$status" | grep -Fq '"phase":"failed"'; then
+            echo "[device] bootstrap entered failed phase while waiting for $wanted: $status" >&2
+            dump_diagnostics
+            return 1
         fi
         sleep 2
     done
