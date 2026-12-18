@@ -19,11 +19,43 @@ device() {
     adb -s "$SERIAL" shell "$@"
 }
 
+dump_loader_diagnostics() {
+    local bin="/data/user/0/$PKG/files/runtime/bin"
+    local lib="/data/user/0/$PKG/files/runtime/lib"
+    local log="$WORK/loader-debug.log"
+    local diag_csrf
+    diag_csrf="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+    echo "[device] bounded glibc loader diagnostic (20s, sidecars disabled):"
+    device run-as "$PKG" env \
+        HOME="/data/user/0/$PKG/files" \
+        TMPDIR="/data/user/0/$PKG/cache" \
+        ANTIGRAVITY_SERVER_CSRF_TOKEN="$diag_csrf" \
+        AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP=1 \
+        LD_DEBUG=files,libs \
+        /system/bin/timeout 20 \
+        "$bin/libloader.so" --library-path "$lib" \
+        --preload "$lib/liblse_compat.so" \
+        "$bin/liblanguage_server.so" \
+        --standalone \
+        --override_ide_name antigravity \
+        --subclient_type hub \
+        --override_ide_version 2.42.0 \
+        --override_user_agent_name antigravity \
+        --https_server_port 0 \
+        --http_server_port 0 \
+        --app_data_dir antigravity-app-ci-diagnostic \
+        >"$log" 2>&1 || true
+    tail -n 180 "$log" 2>/dev/null || true
+}
+
 dump_diagnostics() {
     echo "[device] bootstrap.status:"
     device run-as "$PKG" cat "$STATUS" 2>/dev/null || true
     echo "[device] core.log tail:"
     device run-as "$PKG" tail -n 120 "$CORE_LOG" 2>/dev/null || true
+    if device "run-as $PKG grep -q 'core process exited before it became ready' $CORE_LOG" 2>/dev/null; then
+        dump_loader_diagnostics
+    fi
     echo "[device] relevant logcat tail:"
     adb -s "$SERIAL" logcat -d -t 250 | grep -E 'CoreServer|CoreProcess|CorePort|CoreBootstrap|WebViewHost|AndroidRuntime|SystemGateway' | tail -n 100 || true
 }
