@@ -11,7 +11,7 @@ from typing import Tuple, Dict, Any, List, Union
 
 # First eight instructions of the 2.42.0 fail-fast function at 0xa95a4e4.
 TARGET_CPU = bytes.fromhex(
-    "fd7fbfa9f30b00f9fd030091545f2594d32f01900a609052688a44f9e903282a"
+    "fd7bbea9f30b00f9fd030091545f0294d32f01900a609052688a44f9e903282a"
 )
 # At 0xa95a4f0, replace `bl 0xa9f2240` with `b 0xa95a558` (+0x68).
 REPLACEMENT_CPU = bytes.fromhex(
