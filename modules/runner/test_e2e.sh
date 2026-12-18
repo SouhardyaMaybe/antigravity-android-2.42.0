@@ -19,7 +19,7 @@ fi
 APP_BASE="/data/user/0/$APP_ID"
 HOME_DIR="${HOME:-$APP_BASE/files}"
 RT="${1:-$HOME_DIR/standalone_runtime}"
-PORT="${2:-45159}"
+PORT="${2:-0}"
 
 cleanup() {
     bash "$SCRIPT_DIR/stop_core.sh" "$RT" 2>/dev/null || true
@@ -36,6 +36,7 @@ python3 "$SCRIPT_DIR/prepare_runtime.py" "$RT"
 
 echo -e "\n${BLUE}=== STEP 2: Starting Standalone Core Server with I/O Bus ===${NC}"
 bash "$SCRIPT_DIR/start_core.sh" "$RT" "$PORT"
+PORT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["port"])' "$RT/standalone.json")"
 
 echo -e "\n${BLUE}=== STEP 3: Probing HTTP / LSP Server on Port $PORT ===${NC}"
 if python3 "$SCRIPT_DIR/probe_server.py" "$PORT" 40 "$RT/standalone.pid"; then

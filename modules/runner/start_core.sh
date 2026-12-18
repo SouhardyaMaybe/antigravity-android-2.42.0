@@ -22,8 +22,8 @@ export HOME="${HOME:-$APP_BASE/files}"
 export TMPDIR="${TMPDIR:-$APP_BASE/cache}"
 
 RT="${1:-$HOME/standalone_runtime}"
-PORT="${2:-45159}"
-CSRF_TOKEN="test-csrf-token-12345"
+PORT="${2:-0}"
+CSRF_TOKEN="${ANTIGRAVITY_SERVER_CSRF_TOKEN:-$(python3 -c 'import uuid; print(uuid.uuid4())')}"
 
 LOADER="$RT/bin/libloader.so"
 [ -f "$LOADER" ] || LOADER="$RT/bin/ld-linux-aarch64.so.1"
@@ -53,7 +53,7 @@ FIFO_FILE="$RT/core_stream.fifo"
 LOG_FILE="$RT/core_output.log"
 
 # Pre-flight check: ensure target port is free, or clean up zombie/stale processes
-if is_port_in_use "$PORT"; then
+if [ "$PORT" -ne 0 ] && is_port_in_use "$PORT"; then
     echo "[!] Pre-flight check: Port $PORT is currently occupied."
 
     # 1. Attempt graceful stop via existing PID file
@@ -105,6 +105,8 @@ export LC_ALL="C.UTF-8"
 export GODEBUG="netdns=go"
 export ANTIGRAVITY_VSCODE_HOST="1"
 export BROWSER="$RT/bin/xdg-open"
+export ANTIGRAVITY_SERVER_CSRF_TOKEN="$CSRF_TOKEN"
+export AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP="1"
 
 # Bionic LD_LIBRARY_PATH for host python3/tools
 export LD_LIBRARY_PATH="${PREFIX:-$HOME/usr}/lib"
@@ -124,11 +126,13 @@ CMD+=(
     --standalone
     --override_ide_name "antigravity"
     --subclient_type "hub"
-    --override_ide_version "2.11.0"
+    --override_ide_version "2.42.0"
     --override_user_agent_name "antigravity"
-    --https_server_port "$PORT"
-    --csrf_token "$CSRF_TOKEN"
+    --https_server_port 0
+    --http_server_port "$PORT"
     --app_data_dir "antigravity-app-standalone"
+    --api_server_url "https://generativelanguage.googleapis.com"
+    --cloud_code_endpoint "https://daily-cloudcode-pa.googleapis.com"
     --enable_sidecars
 )
 
@@ -152,6 +156,27 @@ CORE_PID=$!
 
 # Determine PGID of the core process
 CORE_PGID=$(awk '{print $5}' "/proc/$CORE_PID/stat" 2>/dev/null || echo "$CORE_PID")
+
+# Resolve the OS-assigned port for callers/probes without logging the CSRF secret.
+if [ "$PORT" -eq 0 ]; then
+    echo "[*] Waiting for dynamic HTTP port assignment..."
+    for ((k = 0; k < 600; k++)); do
+        DETECTED_PORT=$(sed -n -E 's/.*listening on [[:alnum:]]+ port at ([0-9]+) for HTTP.*/\1/p' "$LOG_FILE" 2>/dev/null | tail -n 1)
+        if [[ "$DETECTED_PORT" =~ ^[0-9]+$ ]]; then
+            PORT="$DETECTED_PORT"
+            break
+        fi
+        if ! kill -0 "$CORE_PID" 2>/dev/null; then
+            echo "[ERROR] Core exited before assigning an HTTP port" >&2
+            exit 1
+        fi
+        sleep 0.1
+    done
+    if [ "$PORT" -eq 0 ]; then
+        echo "[ERROR] Core did not report a dynamic HTTP port within 60 seconds" >&2
+        exit 1
+    fi
+fi
 
 # Persist PIDs and metadata
 echo "$CORE_PID" > "$PID_FILE"

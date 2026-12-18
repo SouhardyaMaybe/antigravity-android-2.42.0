@@ -44,6 +44,10 @@ See the [feature matrix](docs/FEATURE_MATRIX.md) before installing any developme
 5. Builds and signs the standard APK with a private release identity.
 6. Publishes the APK, SHA-256 checksums, and upstream provenance through Actions.
 
+### Android device verification
+
+`.github/workflows/device.yml` builds and verifies the debug APK on a real Android 16 ARM64 device through the self-hosted `android-arm64` runner. It uses trusted branch/manual workflows only; untrusted fork PRs are not allowed on that runner. See [`docs/ANDROID_TESTING.md`](docs/ANDROID_TESTING.md).
+
 ### Required signing secrets
 
 Configure these repository Actions secrets before running a release build:

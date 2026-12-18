@@ -1,5 +1,7 @@
 # Модуль запуска и управления рантаймом (`modules/runner`)
 
+> **M1 note:** standalone launch now defaults to `--http_server_port 0` (dynamic loopback HTTP) with a random `ANTIGRAVITY_SERVER_CSRF_TOKEN` and `AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP=1`. No static test CSRF is used, and no secret is written to `standalone.json`. `start_core.sh` discovers the real port from the HTTP startup log; `test_e2e.sh` reads it from `standalone.json`. Explicit ports such as 45159 remain optional for controlled tests.
+
 > **Архитектурный аудит и руководство по жизненному циклу рантайма Antigravity Standalone Core на платформе Android**
 
 ---
@@ -188,7 +190,7 @@ stateDiagram-v2
 
 ### Проблема 5: Валидация кэша в `prepare_runtime.py` (Устранено)
 - **Файл:** `prepare_runtime.py`
-- **Было:** `TARGET_SHA` не проверялся, любой поврежденный файл с подходящим именем слепо копировался.
+- **Было:** `TARGET_SHA` не проверялся, любой поврежденный файл с подходящим именем слепо копировался. Для 2.42.0 production теперь требует точный SHA-256 `e8905b04775aa02504ea63897f69517e58ffcbe23baaa81a0a4b25ea95e592ef` и `allow_missing=False`.
 - **Реализовано:** Добавлена поблочная проверка SHA-256 кэшированного бинарника ядра (`ec217e58...`). При несовпадении хэша кэш признается невалидным, и ядро заново распаковывается и патчится.
 
 ### Проблема 6: Зависание `probe_server.py` при раннем краше сервера (Устранено)
