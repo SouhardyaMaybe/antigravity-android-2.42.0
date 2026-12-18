@@ -1,6 +1,7 @@
 package com.agy.gateway;
 
 import android.content.Context;
+import android.system.Os;
 import android.util.Log;
 
 import com.agy.log.CrashRecorder;
@@ -18,22 +19,22 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Lightweight embedded HTTP Server listening strictly on 127.0.0.1:45158.
- * Zero external dependencies; exposes the Android System Gateway to the Linux/agent layer.
- */
+/** Loopback HTTP gateway with exact-Host and Bearer-token authorization. */
 public final class SystemGatewayServer {
-
     private static final String TAG = "SystemGateway";
     public static final int DEFAULT_PORT = 45160;
+    private static final int MAX_HEADER_LINE_BYTES = 8192;
 
     private final Context context;
     private int port;
     private final GatewayDispatcher dispatcher;
     private final LogRingBuffer logBuffer;
+    private final String authToken;
     private final ExecutorService executor = Executors.newFixedThreadPool(4);
 
     private volatile boolean running = false;
@@ -45,36 +46,31 @@ public final class SystemGatewayServer {
     }
 
     public SystemGatewayServer(Context context, LogRingBuffer logBuffer, int port) {
-        this.context = context;
+        this.context = context.getApplicationContext();
         this.port = port;
         this.logBuffer = logBuffer;
         this.dispatcher = new GatewayDispatcher(context, logBuffer);
+        this.authToken = createAuthToken();
     }
 
     public synchronized void start() {
         if (running) return;
         running = true;
-
         acceptThread = new Thread(() -> {
             try {
                 try {
                     serverSocket = new ServerSocket();
                     serverSocket.setReuseAddress(true);
-                    serverSocket.bind(new java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 50);
+                    serverSocket.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 50);
                 } catch (IOException e) {
                     Log.w(TAG, "Port " + port + " in use, trying fallback " + (port + 2));
                     port = port + 2;
                     serverSocket = new ServerSocket();
                     serverSocket.setReuseAddress(true);
-                    serverSocket.bind(new java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 50);
+                    serverSocket.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 50);
                 }
                 Log.i(TAG, "System Gateway listening on http://127.0.0.1:" + port + "/gateway");
-                try {
-                    File pFile = new File(context.getFilesDir(), "logs/gateway.port");
-                    if (pFile.getParentFile() != null) pFile.getParentFile().mkdirs();
-                    com.agy.util.AtomicFileWriter.writeText(pFile, String.valueOf(port) + "\n");
-                } catch (Throwable ignored) {}
-
+                writeConnectionFiles();
                 while (running && !serverSocket.isClosed()) {
                     try {
                         Socket client = serverSocket.accept();
@@ -92,6 +88,23 @@ public final class SystemGatewayServer {
         acceptThread.start();
     }
 
+    private void writeConnectionFiles() {
+        try {
+            File dir = new File(context.getFilesDir(), "logs");
+            if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) {
+                throw new IOException("cannot create gateway logs directory");
+            }
+            File portFile = new File(dir, "gateway.port");
+            File tokenFile = new File(dir, "gateway.token");
+            com.agy.util.AtomicFileWriter.writeText(portFile, String.valueOf(port) + "\n");
+            com.agy.util.AtomicFileWriter.writeText(tokenFile, authToken + "\n");
+            Os.chmod(portFile.getAbsolutePath(), 0600);
+            Os.chmod(tokenFile.getAbsolutePath(), 0600);
+        } catch (Throwable e) {
+            Log.w(TAG, "cannot persist gateway connection metadata: " + e.getMessage());
+        }
+    }
+
     public synchronized void stop() {
         running = false;
         if (serverSocket != null) {
@@ -104,37 +117,47 @@ public final class SystemGatewayServer {
         }
         dispatcher.releaseResources();
         executor.shutdownNow();
+        new File(context.getFilesDir(), "logs/gateway.token").delete();
         Log.i(TAG, "System Gateway stopped.");
     }
 
     private void handleClient(Socket client) {
         try (Socket sock = client;
-             java.io.InputStream in = sock.getInputStream();
+             InputStream in = sock.getInputStream();
              OutputStream out = sock.getOutputStream()) {
-
-            // Read HTTP headers line by line from the raw stream
-            StringBuilder headerSb = new StringBuilder();
             String reqLine = readHeaderLine(in);
             if (reqLine == null) return;
-
             String[] parts = reqLine.split(" ");
             if (parts.length < 2) return;
             String method = parts[0].toUpperCase();
             String path = parts[1];
 
             int contentLength = 0;
+            String host = null;
+            String authorization = null;
             String line;
             while ((line = readHeaderLine(in)) != null && !line.isEmpty()) {
-                if (line.toLowerCase().startsWith("content-length:")) {
+                String lower = line.toLowerCase();
+                if (lower.startsWith("content-length:")) {
                     contentLength = Integer.parseInt(line.substring(15).trim());
+                } else if (lower.startsWith("host:")) {
+                    host = line.substring(5).trim();
+                } else if (lower.startsWith("authorization:")) {
+                    authorization = line.substring(14).trim();
                 }
             }
-
-            if (contentLength < 0) {
-                throw new IOException("Invalid Content-Length: " + contentLength);
+            if (contentLength < 0 || contentLength > 4 * 1024 * 1024) {
+                writeJson(out, 413, error("invalid_content_length"));
+                return;
             }
-            if (contentLength > 4 * 1024 * 1024) {
-                throw new IOException("Payload too large: " + contentLength);
+            String expectedHost = "127.0.0.1:" + port;
+            if (!expectedHost.equals(host)) {
+                writeJson(out, 403, error("forbidden"));
+                return;
+            }
+            if (!isAuthorized(authorization)) {
+                writeJson(out, 401, error("unauthorized"));
+                return;
             }
 
             JSONObject responseJson = new JSONObject();
@@ -163,53 +186,74 @@ public final class SystemGatewayServer {
                         read += r;
                     }
                     if (read < contentLength) {
-                        throw new IOException("Unexpected EOF while reading body: expected " + contentLength + ", got " + read);
+                        throw new IOException("Unexpected EOF while reading body");
                     }
                     bodyStr = new String(payloadBytes, StandardCharsets.UTF_8);
                 }
-
                 JSONObject req = !bodyStr.isEmpty() ? new JSONObject(bodyStr) : new JSONObject();
-                String cmd = req.optString("command", "");
-                JSONObject payload = req.optJSONObject("payload");
-                responseJson = dispatcher.dispatch(cmd, payload);
+                responseJson = dispatcher.dispatch(req.optString("command", ""), req.optJSONObject("payload"));
             } else {
-                responseJson.put("ok", false);
-                responseJson.put("error", "not found");
+                responseJson = error("not found");
             }
-
-            byte[] bytes = responseJson.toString().getBytes(StandardCharsets.UTF_8);
-            String header = "HTTP/1.1 200 OK\r\n"
-                    + "Content-Type: application/json; charset=utf-8\r\n"
-                    + "Content-Length: " + bytes.length + "\r\n"
-                    + "Connection: close\r\n\r\n";
-            out.write(header.getBytes(StandardCharsets.UTF_8));
-            out.write(bytes);
-            out.flush();
+            writeJson(out, 200, responseJson);
         } catch (Exception e) {
             Log.d(TAG, "client error: " + e.getMessage());
         }
     }
 
-    private static final int MAX_HEADER_LINE_BYTES = 8192;
+    private boolean isAuthorized(String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            return false;
+        }
+        byte[] provided = authorization.substring(7).getBytes(StandardCharsets.UTF_8);
+        byte[] expected = authToken.getBytes(StandardCharsets.UTF_8);
+        return MessageDigest.isEqual(provided, expected);
+    }
 
-    private static String readHeaderLine(java.io.InputStream in) throws IOException {
+    private static JSONObject error(String message) {
+        JSONObject result = new JSONObject();
+        try {
+            result.put("ok", false);
+            result.put("error", message);
+        } catch (Exception ignored) {}
+        return result;
+    }
+
+    private static void writeJson(OutputStream out, int status, JSONObject body) throws IOException {
+        byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+        String reason = status == 200 ? "OK" : (status == 401 ? "Unauthorized" : (status == 403 ? "Forbidden" : "Error"));
+        String header = "HTTP/1.1 " + status + " " + reason + "\r\n"
+                + "Content-Type: application/json; charset=utf-8\r\n"
+                + "Content-Length: " + bytes.length + "\r\n"
+                + "Cache-Control: no-store\r\n"
+                + "Connection: close\r\n\r\n";
+        out.write(header.getBytes(StandardCharsets.UTF_8));
+        out.write(bytes);
+        out.flush();
+    }
+
+    private static String readHeaderLine(InputStream in) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         int b;
         while ((b = in.read()) != -1) {
-            if (b == '\r') {
-                continue;
-            }
-            if (b == '\n') {
-                break;
-            }
+            if (b == '\r') continue;
+            if (b == '\n') break;
             if (baos.size() >= MAX_HEADER_LINE_BYTES) {
-                throw new IOException("HTTP header line exceeded limit of " + MAX_HEADER_LINE_BYTES + " bytes");
+                throw new IOException("HTTP header line exceeded limit");
             }
             baos.write(b);
         }
-        if (b == -1 && baos.size() == 0) {
-            return null;
-        }
+        if (b == -1 && baos.size() == 0) return null;
         return baos.toString("UTF-8");
+    }
+
+    private static String createAuthToken() {
+        byte[] random = new byte[32];
+        new SecureRandom().nextBytes(random);
+        StringBuilder out = new StringBuilder(64);
+        for (byte value : random) {
+            out.append(String.format("%02x", value & 0xff));
+        }
+        return out.toString();
     }
 }

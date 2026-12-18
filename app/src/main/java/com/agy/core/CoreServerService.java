@@ -42,7 +42,7 @@ public final class CoreServerService extends Service {
                 + " appData=" + runtime.getAppDataDir().getAbsolutePath()
                 + " projects=" + runtime.getProjectsDir().getAbsolutePath()
                 + " runtime=" + runtime.getRuntimeDir().getAbsolutePath());
-        CoreRuntimeState.httpsPort = runtime.getHttpsPort();
+        CoreRuntimeState.httpPort = 0;
         CoreRuntimeState.csrfToken = runtime.getCsrfToken();
         CoreRuntimeState.restarting = false;
         CoreRuntimeState.lastError = null;

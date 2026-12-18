@@ -25,9 +25,16 @@ export NO_BYPASS=1
 export SKIP_GATES=1
 CUSTOM_PREFIX=""
 CUSTOM_OUT=""
+EMULATOR_MODE=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --emulator)
+            # Instrumentation-only package: com.agy.dev, debuggable, same standard core.
+            export DEV_MODE=1
+            EMULATOR_MODE=1
+            shift
+            ;;
         --prefix)
             [ $# -ge 2 ] || { echo "[ERROR] --prefix requires a value" >&2; exit 2; }
             CUSTOM_PREFIX="$2"
@@ -47,11 +54,16 @@ while [ $# -gt 0 ]; do
 done
 
 BASE_PREFIX="${CUSTOM_PREFIX:-antigravity}"
-OUT_APK="${CUSTOM_OUT:-$DIST_DIR/${BASE_PREFIX}.apk}"
+if [ "$EMULATOR_MODE" = "1" ]; then
+    OUT_APK="${CUSTOM_OUT:-$DIST_DIR/${BASE_PREFIX}-emulator.apk}"
+else
+    OUT_APK="${CUSTOM_OUT:-$DIST_DIR/${BASE_PREFIX}.apk}"
+fi
 
 echo "============================================================"
 echo "  ANTIGRAVITY ANDROID — STANDARD SECURE BUILD"
 echo "  Output: $OUT_APK"
+echo "  Mode: $([ "$EMULATOR_MODE" = "1" ] && echo "emulator instrumentation (com.agy.dev)" || echo "standard release (com.agy)")"
 echo "  Original Google account and enterprise checks preserved"
 echo "============================================================"
 

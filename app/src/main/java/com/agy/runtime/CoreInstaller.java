@@ -45,16 +45,7 @@ public final class CoreInstaller {
         } else {
             Log.i(TAG, "runtime up to date (manifest hash matched); skipping extract");
         }
-        if (!isWebExtracted(rm)) {
-            try {
-                AssetUnpacker.unpackTree(ctx.getAssets(), RuntimePaths.WEB_ASSET, rm.getWebDir());
-                writeMarker(rm.getWebDir(), RuntimePaths.WEB_MARKER);
-            } catch (IOException e) {
-                throw new IllegalStateException(
-                        "cannot unpack assets/web into " + rm.getWebDir()
-                                + ": " + e.getMessage(), e);
-            }
-        }
+        // The 2.42.0 core serves its own UI; no legacy web bundle is extracted.
         // Exec bits are set once at extraction (and on every generated bridge), so
         // no recursive chmod is needed on a warm launch.
         rm.writeNetworkConfig();
@@ -97,23 +88,6 @@ public final class CoreInstaller {
             Log.w(TAG, "cannot hash asset manifest: " + e.getMessage());
             return "";
         }
-    }
-
-    private static boolean isWebExtracted(RuntimeManager rm) {
-        File marker = new File(rm.getWebDir(), RuntimePaths.WEB_MARKER);
-        if (!marker.isFile() || !new File(rm.getWebDir(), "main.js").isFile()) {
-            return false;
-        }
-        try {
-            long lastUpdate = rm.appContext().getPackageManager()
-                    .getPackageInfo(rm.appContext().getPackageName(), 0).lastUpdateTime;
-            if (marker.lastModified() < lastUpdate) {
-                Log.i(TAG, "APK updated; refreshing assets/web");
-                return false;
-            }
-        } catch (Exception ignored) {
-        }
-        return true;
     }
 
     private static void writeMarker(File dir, String name) {

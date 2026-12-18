@@ -27,6 +27,8 @@ public final class UiBridge {
         if (host == null) {
             return;
         }
+        com.agy.core.BootstrapTracker.write(host.getApplicationContext(), "ui_ready",
+                com.agy.core.CoreRuntimeState.httpPort, "first_render");
         host.runOnUiThread(new Runnable() {
             @Override
             public void run() {

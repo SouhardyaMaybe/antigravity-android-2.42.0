@@ -18,7 +18,7 @@ import android.webkit.URLUtil;
 import android.webkit.WebView;
 import android.widget.Toast;
 
-import com.agy.runtime.RuntimeConfig;
+import com.agy.core.CoreRuntimeState;
 import com.agy.util.PathSafety;
 import com.agy.util.SensitiveDataRedactor;
 import com.agy.util.TrustedCoreOrigin;
@@ -164,7 +164,7 @@ public final class FileDownloader {
             Toast.makeText(activity, "Недопустимый адрес загрузки", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (TrustedCoreOrigin.matches(uri, RuntimeConfig.httpsPort(activity))) {
+        if (TrustedCoreOrigin.matches(uri, CoreRuntimeState.httpPort)) {
             downloadDirect(activity, rawUrl, task.contentDisposition, task.mimeType);
             return;
         }

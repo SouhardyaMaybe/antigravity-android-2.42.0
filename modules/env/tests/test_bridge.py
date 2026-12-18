@@ -51,5 +51,25 @@ class TestBridge(unittest.TestCase):
         self.assertTrue(callable(commands.clipboard_get))
         self.assertTrue(callable(commands.system_info))
 
+    def test_06_bearer_token_header(self):
+        key = "AGY_GATEWAY_TOKEN"
+        previous = os.environ.get(key)
+        os.environ[key] = "unit-test-token"
+        try:
+            headers = client.request_headers()
+            self.assertEqual(headers["Authorization"], "Bearer unit-test-token")
+            self.assertEqual(headers["Content-Type"], "application/json")
+        finally:
+            if previous is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = previous
+
+    def test_07_fallback_port_mapping(self):
+        self.assertIn(":45162/", client.alternate_gateway_url("http://127.0.0.1:45160/gateway"))
+        self.assertIn(":45160/", client.alternate_gateway_url("http://127.0.0.1:45162/gateway"))
+        self.assertIn(":45163/", client.alternate_gateway_url("http://127.0.0.1:45161/gateway"))
+        self.assertIn(":45161/", client.alternate_gateway_url("http://127.0.0.1:45163/gateway"))
+
 if __name__ == "__main__":
     unittest.main()

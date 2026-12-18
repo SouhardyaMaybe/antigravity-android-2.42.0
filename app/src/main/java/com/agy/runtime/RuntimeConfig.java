@@ -6,8 +6,7 @@ import com.agy.BuildConfig;
 
 /** App-level constants sourced from the generated BuildConfig. */
 public final class RuntimeConfig {
-
-    public static final int DEFAULT_HTTPS_PORT = BuildConfig.PORT;
+    public static final int DEFAULT_HTTP_PORT = 0; // OS-assigned loopback port.
     public static final String CORE_VERSION = BuildConfig.CORE_VERSION;
     public static final String APP_VERSION_NAME = BuildConfig.APP_VERSION_NAME;
     public static final int APP_VERSION_CODE = BuildConfig.APP_VERSION_CODE;
@@ -18,18 +17,8 @@ public final class RuntimeConfig {
     private RuntimeConfig() {
     }
 
-    /** The port from res/values/gen.xml, else the BuildConfig default. */
-    public static int httpsPort(Context appContext) {
-        if (appContext != null) {
-            try {
-                int resId = appContext.getResources().getIdentifier(
-                        "https_server_port", "integer", appContext.getPackageName());
-                if (resId != 0) {
-                    return appContext.getResources().getInteger(resId);
-                }
-            } catch (Exception ignored) {
-            }
-        }
-        return DEFAULT_HTTPS_PORT;
+    /** Antigravity 2.42.0 always requests a dynamic loopback HTTP port. */
+    public static int httpPort(Context appContext) {
+        return DEFAULT_HTTP_PORT;
     }
 }

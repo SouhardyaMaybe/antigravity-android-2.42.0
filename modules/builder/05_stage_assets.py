@@ -21,7 +21,6 @@ def stage_assets(staging_dir, no_bypass=True):
     no_bypass = True
     assets_dir = os.path.join(staging_dir, "assets")
     runtime_dst = os.path.join(assets_dir, "runtime")
-    web_dst = os.path.join(assets_dir, "web")
     os.makedirs(assets_dir, exist_ok=True)
 
     print(f"[*] Staging fully patched runtime assets (no_bypass={no_bypass}) -> {runtime_dst}...")
@@ -29,27 +28,8 @@ def stage_assets(staging_dir, no_bypass=True):
     if not ok:
         raise RuntimeError("Failed to prepare and stage runtime assets!")
 
-    web_src = os.path.join(PROJECT_ROOT, "web")
-    if os.path.isdir(web_src):
-        web_build_script = os.path.join(web_src, "build.sh")
-        if os.path.isfile(web_build_script):
-            print(f"[*] Building web bundles via {web_build_script}...")
-            subprocess.check_call(["bash", web_build_script], cwd=PROJECT_ROOT)
-
-        print(f"[*] Staging web assets from {web_src} -> {web_dst}...")
-        if os.path.exists(web_dst):
-            shutil.rmtree(web_dst)
-        def web_ignore(directory, files):
-            ignored = set()
-            rel_dir = os.path.relpath(directory, web_src)
-            if rel_dir == ".":
-                for name in ("main.js", "src", "tests", "build.sh", "patch_main.py", "src.manifest"):
-                    if name in files:
-                        ignored.add(name)
-            return ignored
-
-        shutil.copytree(web_src, web_dst, ignore=web_ignore)
-        print(f"[OK] Staged web assets.")
+    # The upstream 2.42.0 core serves its own UI. Do not package the legacy
+    # frontend or invoke its obsolete build/patch pipeline.
 
     env_src = os.path.join(PROJECT_ROOT, "env", "dist", "env")
     env_dst = os.path.join(assets_dir, "env")

@@ -1,16 +1,16 @@
 package com.agy.core;
 
-import com.agy.runtime.RuntimeConfig;
-
 /** Cross-component state shared by the service, the bridge and the UI. */
 public final class CoreRuntimeState {
 
     private CoreRuntimeState() {
     }
 
-    /** Published once the core answers on its loopback port. */
+    /** Full loopback URL including a fresh single-use bootstrap token. */
     public static volatile String serverUrl = null;
-    public static volatile int httpsPort = RuntimeConfig.DEFAULT_HTTPS_PORT;
+    /** Dynamic port discovered from the core's HTTP startup log. */
+    public static volatile int httpPort = 0;
+    /** Main-process admin CSRF secret; never written to logs or argv. */
     public static volatile String csrfToken = null;
 
     /** Fail-closed startup error, surfaced to the UI instead of a hung splash. */

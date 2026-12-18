@@ -23,6 +23,13 @@ public final class CoreEnvironment {
         // builds so the core always finds $HOME/.gemini (token, config, chats).
         env.put("HOME", files.getAbsolutePath());
         env.put("TMPDIR", rm.appContext().getCacheDir().getAbsolutePath());
+        // Main-process admin CSRF stays out of argv. Each UI navigation must mint
+        // its own single-use bootstrap token through /auth/mint.
+        env.put("ANTIGRAVITY_SERVER_CSRF_TOKEN", rm.getCsrfToken());
+        env.put("AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP", "1");
+        env.put("CHROME_DEVTOOLS_MCP_NO_CONFIG_DISCOVERY", "1");
+        env.put("CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS", "1");
+        env.put("CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS", "1");
         Log.i(TAG, "core env: HOME=" + files.getAbsolutePath()
                 + " appDataDir=" + rm.getAppDataDir().getAbsolutePath()
                 + " projectsDir=" + rm.getProjectsDir().getAbsolutePath()

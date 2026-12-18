@@ -18,7 +18,7 @@ public final class EngineBridge {
     }
 
     public int getPort() {
-        return runtime.getHttpsPort();
+        return runtime.getHttpPort();
     }
 
     public String getBaseUrl() {
@@ -27,7 +27,7 @@ public final class EngineBridge {
             int q = url.indexOf('?');
             return q >= 0 ? url.substring(0, q) : url;
         }
-        return CoreUrl.baseUrl(runtime.getHttpsPort());
+        return CoreUrl.baseUrl(runtime.getHttpPort());
     }
 
     public String getCsrfToken() {

@@ -38,8 +38,8 @@ public final class RuntimeManager {
         return appContext;
     }
 
-    public int getHttpsPort() {
-        return RuntimeConfig.httpsPort(appContext);
+    public int getHttpPort() {
+        return RuntimeConfig.httpPort(appContext);
     }
 
     public String getCsrfToken() {
@@ -129,14 +129,17 @@ public final class RuntimeManager {
         cmd.add("--override_user_agent_name");
         cmd.add("antigravity");
         cmd.add("--https_server_port");
-        cmd.add(String.valueOf(getHttpsPort()));
-        cmd.add("--csrf_token");
-        cmd.add(csrfToken);
+        cmd.add("0");
+        cmd.add("--http_server_port");
+        cmd.add(String.valueOf(getHttpPort()));
         // Stable across builds: HOME/.gemini/<APP_DATA_DIR_NAME>.
         cmd.add("--app_data_dir");
         cmd.add(RuntimePaths.APP_DATA_DIR_NAME);
-        cmd.add("--web_bundle_path");
-        cmd.add(getWebDir().getAbsolutePath());
+        cmd.add("--api_server_url");
+        cmd.add("https://generativelanguage.googleapis.com");
+        cmd.add("--cloud_code_endpoint");
+        cmd.add("https://daily-cloudcode-pa.googleapis.com");
+        // The 2.42.0 core serves its own UI; do not substitute the legacy bundle.
         cmd.add("--enable_sidecars");
 
         return cmd.toArray(new String[0]);

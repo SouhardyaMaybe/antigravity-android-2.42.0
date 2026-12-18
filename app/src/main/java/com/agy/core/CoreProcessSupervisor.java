@@ -80,6 +80,8 @@ public final class CoreProcessSupervisor {
             try {
                 CoreRuntimeState.lastError = null;
                 CoreRuntimeState.restarting = false;
+                CoreRuntimeState.httpPort = 0;
+                BootstrapTracker.write(appContext, "starting", 0, "");
                 Process proc = CoreLauncher.launch(runtime, appContext.getFilesDir());
                 process = proc;
 
@@ -95,7 +97,7 @@ public final class CoreProcessSupervisor {
                     // Ready timeout / launch death is fatal: no blind auto-restart.
                     if (CoreRuntimeState.lastError == null) {
                         CoreRuntimeState.lastError =
-                                "core did not become ready within " + CoreReadyProbe.READY_TIMEOUT_MS + "ms";
+                                "core did not become ready within " + CoreBootstrapper.READY_TIMEOUT_MS + "ms";
                         CoreLogWriter.writeLine(log, CoreRuntimeState.lastError);
                     }
                     destroy(proc);
@@ -158,8 +160,7 @@ public final class CoreProcessSupervisor {
     private boolean waitForReady(Process proc, Writer log) {
         long start = System.currentTimeMillis();
         String csrf = runtime.getCsrfToken();
-        int port = CoreRuntimeState.httpsPort;
-        while (System.currentTimeMillis() - start < CoreReadyProbe.READY_TIMEOUT_MS) {
+        while (System.currentTimeMillis() - start < CoreBootstrapper.READY_TIMEOUT_MS) {
             if (stopping) {
                 return false;
             }
@@ -170,19 +171,27 @@ public final class CoreProcessSupervisor {
                 CoreRuntimeState.lastError = "core process exited before it became ready (exit code " + code + ")"
                         + (lastLogs.isEmpty() ? "" : "\n--- core.log tail ---\n" + lastLogs);
                 CoreLogWriter.writeLine(log, CoreRuntimeState.lastError);
+                BootstrapTracker.write(appContext, "failed", CoreRuntimeState.httpPort, "process_exit");
                 return false;
             }
-            if (CoreReadyProbe.probeOnce(appContext, port)) {
-                CoreRuntimeState.serverUrl = CoreUrl.startUrl(port, csrf);
-                CoreRuntimeState.lastError = null;
-                CoreRuntimeState.restarting = false;
-                CoreRuntimeState.readyGeneration++;
-                String readyStatus = "core ready on 127.0.0.1:" + port;
-                Log.i(TAG, readyStatus);
-                CoreLogWriter.writeLine(log, readyStatus);
-                return true;
+            int port = CoreRuntimeState.httpPort;
+            if (port > 0) {
+                String bootstrapToken = CoreBootstrapper.mintOnce(port, csrf);
+                if (bootstrapToken != null) {
+                    CoreRuntimeState.serverUrl = CoreUrl.startUrl(port, bootstrapToken);
+                    CoreRuntimeState.lastError = null;
+                    CoreRuntimeState.restarting = false;
+                    CoreRuntimeState.readyGeneration++;
+                    String readyStatus = "core ready on 127.0.0.1:" + port + " (bootstrap minted)";
+                    Log.i(TAG, readyStatus);
+                    CoreLogWriter.writeLine(log, readyStatus);
+                    BootstrapTracker.write(appContext, "ready", port, "bootstrap_minted");
+                    return true;
+                }
             }
+            ProcessUtils.sleep(CoreBootstrapper.RETRY_SLEEP_MS);
         }
+        BootstrapTracker.write(appContext, "failed", CoreRuntimeState.httpPort, "bootstrap_timeout");
         return false;
     }
 
@@ -197,6 +206,7 @@ public final class CoreProcessSupervisor {
                     logBuffer.appendLine(safeLine);
                 }
                 CoreLogWriter.writeLine(log, safeLine);
+                CorePortWatcher.updateFromLine(appContext, line);
                 openUrlWatcher.handleStreamLine(line);
             }
         } catch (Exception e) {
