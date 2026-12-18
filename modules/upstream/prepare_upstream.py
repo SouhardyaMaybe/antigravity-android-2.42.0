@@ -218,13 +218,20 @@ def prepare(lock_path: Path, out_dir: Path, archive_path: Path | None = None) ->
     workspace = tempfile.TemporaryDirectory(prefix="agy-upstream-", dir=out_dir.parent)
     try:
         work = Path(workspace.name)
-        if archive_path is None:
+        archived_copy = out_dir / lock["archive"]["filename"]
+        archive = archive_path.resolve() if archive_path is not None else None
+        if archive is None and archived_copy.is_file():
+            try:
+                verify_file(archived_copy, lock["archive"]["sha256"], lock["archive"]["size"], "cached upstream archive")
+                archive = archived_copy
+                print("[upstream] reusing hash-verified cached archive")
+            except UpstreamError as exc:
+                print(f"[upstream] cached archive rejected: {exc}")
+                archived_copy.unlink()
+        if archive is None:
             archive = work / lock["archive"]["filename"]
             download_archive(lock["archive"]["url"], archive)
-        else:
-            archive = archive_path.resolve()
         verify_file(archive, lock["archive"]["sha256"], lock["archive"]["size"], "upstream archive")
-        archived_copy = out_dir / lock["archive"]["filename"]
         if archive != archived_copy:
             shutil.copyfile(archive, archived_copy)
         extracted = extract_locked(archived_copy, lock, out_dir)

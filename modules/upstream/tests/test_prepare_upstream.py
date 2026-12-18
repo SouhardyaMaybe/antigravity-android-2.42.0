@@ -10,6 +10,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 MODULE_ROOT = Path(__file__).resolve().parents[1]
 PROJECT_ROOT = MODULE_ROOT.parents[1]
@@ -101,6 +102,14 @@ class PrepareUpstreamTests(unittest.TestCase):
         self.assertEqual(manifest["files"]["language_server"]["sha256"], sha256_bytes(self.language_server))
         self.assertIn("app.asar.unpacked/node_modules/tool/file.js", manifest["files"])
         self.assertEqual((output / "upstream-manifest.json").is_file(), True)
+
+    def test_verified_archive_is_reused_without_download(self):
+        lock, archive = self.make_fixture()
+        output = self.root / "output"
+        prepare_upstream.prepare(lock, output, archive)
+        with mock.patch.object(prepare_upstream, "download_archive", side_effect=AssertionError("unexpected download")):
+            manifest = prepare_upstream.prepare(lock, output)
+        self.assertEqual(manifest["archive"]["sha256"], prepare_upstream.sha256_file(output / "Antigravity.tar.gz"))
 
     def test_archive_hash_mismatch_fails_closed(self):
         lock, archive = self.make_fixture()

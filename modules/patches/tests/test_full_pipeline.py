@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""
-test_full_pipeline.py - Full integration test for the modular patch pipeline on language_server.
-"""
+"""Integration tests for the standard 2.42.0 compatibility patch pipeline."""
+import json
 import unittest
 import os
 import sys
@@ -16,9 +15,11 @@ sys.path.insert(0, os.path.join(MODULES_ROOT, "core", "unpack"))
 
 import pipeline
 import extractor
+import cli_gate
+import enterprise_auth
 
-EXPECTED_FINAL_SHA = "f25135e4b4a2c4a8e4cb319dc36b13eb98fa4718fa80aaae5a7819935370ff27"
-EXPECTED_NO_GATES_SHA = "abf5881f9983fbad00c1cdf903c81f84cf36b8a21364b3476f6d19568b528527"
+EXPECTED_FINAL_SHA = "e8905b04775aa02504ea63897f69517e58ffcbe23baaa81a0a4b25ea95e592ef"
+
 
 class TestFullPipeline(unittest.TestCase):
     def setUp(self):
@@ -31,43 +32,57 @@ class TestFullPipeline(unittest.TestCase):
         shutil.rmtree(self.tmp_dir, ignore_errors=True)
 
     def test_01_dry_run_pipeline(self):
-        ok = pipeline.run_pipeline(self.staged_bin, dry_run=True, allow_missing=True)
+        ok = pipeline.run_pipeline(self.staged_bin, dry_run=True, allow_missing=True, skip_gates=True)
         self.assertTrue(ok)
 
     def test_02_apply_and_verify(self):
-        # 1. Apply patches
         manifest_out = os.path.join(self.tmp_dir, "runtime.manifest.json")
-        ok_apply = pipeline.run_pipeline(self.staged_bin, allow_missing=False, manifest_path=manifest_out)
+        ok_apply = pipeline.run_pipeline(
+            self.staged_bin,
+            allow_missing=False,
+            manifest_path=manifest_out,
+            skip_gates=True,
+        )
         self.assertTrue(ok_apply)
         self.assertTrue(os.path.isfile(manifest_out))
 
-        # Check final SHA-256 matches exact reference from spec
         with open(self.staged_bin, "rb") as f:
             final_sha = pipeline.sha256_bytes(f.read())
         self.assertEqual(final_sha, EXPECTED_FINAL_SHA)
 
-        # 2. Verify pipeline
-        ok_verify = pipeline.run_pipeline(self.staged_bin, verify=True, allow_missing=False)
+        ok_verify = pipeline.run_pipeline(self.staged_bin, verify=True, allow_missing=False, skip_gates=True)
         self.assertTrue(ok_verify)
 
-        # 3. Idempotent re-apply
-        ok_reapply = pipeline.run_pipeline(self.staged_bin, allow_missing=False)
+        ok_reapply = pipeline.run_pipeline(self.staged_bin, allow_missing=False, skip_gates=True)
         self.assertTrue(ok_reapply)
 
     def test_03_full_pipeline_without_allow_missing(self):
-        # With all modules including crash_suppressor present, allow_missing=False succeeds
-        ok = pipeline.run_pipeline(self.staged_bin, dry_run=True, allow_missing=False)
+        ok = pipeline.run_pipeline(self.staged_bin, dry_run=True, allow_missing=False, skip_gates=True)
         self.assertTrue(ok)
 
-    def test_04_pipeline_skip_gates(self):
-        # When skip_gates=True, cli_gate and enterprise_auth are skipped
-        target = os.path.join(self.tmp_dir, "ls_no_gates")
-        extractor.extract_core(self.archive_path, target)
-        ok = pipeline.run_pipeline(target, skip_gates=True, allow_missing=False)
+    def test_04_standard_build_never_applies_auth_gates(self):
+        with open(self.staged_bin, "rb") as f:
+            original = bytearray(f.read())
+        cli_before, _ = cli_gate.scan(original)
+        enterprise_before, _ = enterprise_auth.scan(original)
+        self.assertEqual(cli_before, [m.start(1) for m in cli_gate.SIG_CLI_RAW.finditer(original)])
+        self.assertEqual(enterprise_before, [m.start(1) for m in enterprise_auth.SIG_MGR_RAW.finditer(original)])
+
+        manifest_out = os.path.join(self.tmp_dir, "standard.manifest.json")
+        ok = pipeline.run_pipeline(self.staged_bin, skip_gates=True, allow_missing=False, manifest_path=manifest_out)
         self.assertTrue(ok)
-        with open(target, "rb") as f:
-            sha = pipeline.sha256_bytes(f.read())
-        self.assertEqual(sha, EXPECTED_NO_GATES_SHA)
+        with open(self.staged_bin, "rb") as f:
+            patched = bytearray(f.read())
+        cli_after, _ = cli_gate.scan(patched)
+        enterprise_after, _ = enterprise_auth.scan(patched)
+        self.assertEqual(cli_after, cli_before)
+        self.assertEqual(enterprise_after, enterprise_before)
+
+        report = json.loads(open(manifest_out, encoding="utf-8").read())
+        statuses = {group["name"]: group.get("status") for group in report["groups"]}
+        self.assertEqual(statuses["cli_gate"], "skipped_no_bypass")
+        self.assertEqual(statuses["enterprise_auth"], "skipped_no_bypass")
+
 
 if __name__ == "__main__":
     unittest.main()

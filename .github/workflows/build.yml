@@ -43,6 +43,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y aapt zipalign apksigner file zip unzip gzip
 
+      - name: Cache verified upstream
+        uses: actions/cache@v4
+        with:
+          path: build/upstream
+          key: antigravity-upstream-0c1208bbbdaec55b5df080f0964d0ad9175d13e3d70def82fe4858d549d89175
+          restore-keys: antigravity-upstream-
+
       - name: Download and verify locked upstream
         run: python3 modules/upstream/prepare_upstream.py --out build/upstream
 

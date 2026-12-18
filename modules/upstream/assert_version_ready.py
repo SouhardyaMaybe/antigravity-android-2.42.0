@@ -33,6 +33,8 @@ def main() -> int:
         problems.append(f"config/app.env APP_VERSION_NAME={app.get('APP_VERSION_NAME')!r}, expected {expected!r}")
     if core.get("CORE_VERSION") != expected:
         problems.append(f"modules/core/spec/version.env CORE_VERSION={core.get('CORE_VERSION')!r}, expected {expected!r}")
+    if app.get("CORE_TRANSPORT") != "dynamic-http-bootstrap":
+        problems.append("config/app.env CORE_TRANSPORT is not 'dynamic-http-bootstrap'; M1 host integration is incomplete")
     checksums = json.loads((PROJECT_ROOT / "modules" / "core" / "spec" / "checksums.json").read_text(encoding="utf-8"))
     if checksums.get("archive", {}).get("sha256") != lock["archive"]["sha256"]:
         problems.append("core archive checksum is not the locked 2.42.0 upstream archive")
