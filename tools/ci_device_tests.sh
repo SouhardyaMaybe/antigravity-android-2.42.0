@@ -46,7 +46,8 @@ wait_phase() {
 [ -n "$SERIAL" ] || fail "AGY_ADB_SERIAL is not configured"
 [ -f "$APK" ] || fail "missing $APK"
 adb connect "$SERIAL"
-adb -s "$SERIAL" wait-for-device
+# This runner uses an already-booted physical phone. Do not wait indefinitely
+# for a stale endpoint after its Wireless debugging address/port changes.
 [ "$(adb -s "$SERIAL" get-state)" = "device" ] || fail "ADB device is not online"
 device input keyevent 82 >/dev/null 2>&1 || true
 
