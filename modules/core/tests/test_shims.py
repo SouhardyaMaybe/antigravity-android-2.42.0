@@ -68,6 +68,15 @@ class TestShims(unittest.TestCase):
         try:
             xdg_dest = os.path.join(tmp, "xdg-open")
             shutil.copyfile(self.system_xdg, xdg_dest)
+            # The production shim targets Android's /system/bin/sh. Rewrite only
+            # this disposable fixture so the delegation test is host-portable.
+            sh_bin = shutil.which("sh")
+            self.assertIsNotNone(sh_bin)
+            with open(xdg_dest, "r", encoding="utf-8") as f:
+                shim_lines = f.readlines()
+            shim_lines[0] = f"#!{sh_bin}\n"
+            with open(xdg_dest, "w", encoding="utf-8") as f:
+                f.writelines(shim_lines)
             os.chmod(xdg_dest, 0o755)
 
             chrome_dest = os.path.join(tmp, "chrome")

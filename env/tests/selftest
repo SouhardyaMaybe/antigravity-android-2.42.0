@@ -103,6 +103,9 @@ cat > "$NOTIFY_TMP/bin/rish" <<'EOF'
 #!/system/bin/sh
 printf '%s\n' "$*" >> "$AGY_NOTIFY_CAPTURE"
 EOF
+# Keep the production Android shebang in source, but make this fake host tool
+# executable on both Android and desktop CI runners.
+sed -i "1s|.*|#!$(command -v sh)|" "$NOTIFY_TMP/bin/rish"
 chmod +x "$NOTIFY_TMP/bin/rish"
 export AGY_NOTIFY_CAPTURE="$NOTIFY_TMP/calls.log"
 if PREFIX="$NOTIFY_TMP" bash "$SELF/../overlay/bin/agy-notify" cancel task_123 \
