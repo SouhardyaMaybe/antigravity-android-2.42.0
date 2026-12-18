@@ -17,7 +17,7 @@ public final class AppLoader {
 
     public static void load(Context context, WebView webView, ThemeManager theme,
                             AndroidBridge bridge) {
-        String url = bridge.getBaseUrl();
+        String url = bridge.getEngineBaseUrl();
         if (url == null || url.isEmpty()) {
             Log.e(TAG, "core UI URL unavailable; bootstrap has not completed");
             return;
